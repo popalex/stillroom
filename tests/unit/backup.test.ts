@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest';
-import { mkdtemp, readFile, writeFile, rm, cp } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile, rm, cp, mkdir, readdir, symlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
@@ -99,7 +99,28 @@ it('restores a consistent snapshot without active sessions or unreferenced objec
     } finally {
       restoreDB.close();
     }
-    await expect(createBackup(source, join(source, 'nested'))).rejects.toThrow('outside');
+    await symlink(source, join(root, 'link'));
+    const before = (await readdir(source)).sort();
+    for (const inside of [
+      source,
+      join(source, 'nested'),
+      join(source, '..snapshot'),
+      join(source, 'objects', 'nested'),
+      join(root, 'link', 'nested'),
+      join(root, 'link', 'objects', 'nested'),
+    ])
+      await expect(createBackup(source, inside), inside).rejects.toThrow('outside');
+    expect((await readdir(source)).sort()).toEqual(before);
+    // Outside, including a name that only looks like the data directory's, and a
+    // destination or data directory reached through a symlink.
+    await mkdir(join(root, 'disk'));
+    await symlink(join(root, 'disk'), join(root, 'mounted'));
+    for (const allowed of ['source-backup', '..snapshot', 'mounted/snapshot'])
+      expect(await createBackup(source, join(root, allowed)), allowed).toBe(1);
+    expect(await createBackup(join(root, 'link'), join(root, 'from-link'))).toBe(1);
+    await expect(createBackup(join(root, 'link'), join(source, 'nested'))).rejects.toThrow(
+      'outside',
+    );
     await expect(createBackup(source, target)).rejects.toThrow();
   } finally {
     db.close();
