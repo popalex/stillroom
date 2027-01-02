@@ -3,6 +3,7 @@ import {
   mkdtempSync,
   rmSync,
   readdirSync,
+  readFileSync,
   existsSync,
   mkdirSync,
   rmdirSync,
@@ -728,6 +729,57 @@ describe('private API', () => {
     const db = openStore(dir);
     expect(await withMaintenanceLock(dir, () => drainDeletions(db, dir))).toBe(0);
     db.close();
+  });
+  it('leaves nothing behind when an upload cannot be recorded or stored', async () => {
+    await app.inject({ method: 'POST', url: '/api/vault', headers: headers(), payload: vault() });
+    const put = (id: string, fill: number) =>
+      app.inject({
+        method: 'PUT',
+        url: `/api/objects/${id}`,
+        headers: { ...headers(), 'content-type': 'application/octet-stream' },
+        payload: Buffer.alloc(32, fill),
+      });
+    const db = openStore(dir);
+    const rows = () => db.prepare('SELECT id FROM objects').all();
+    try {
+      db.exec("CREATE TRIGGER full BEFORE INSERT ON objects BEGIN SELECT RAISE(ABORT,'full'); END");
+      expect((await put(randomUUID(), 1)).statusCode).toBe(500);
+      expect(readdirSync(join(dir, 'objects'))).toEqual([]);
+      expect(readdirSync(join(dir, 'tmp'))).toEqual([]);
+      db.exec('DROP TRIGGER full');
+
+      // A file already in the way is kept, and gains no row.
+      const stray = randomUUID();
+      writeFileSync(join(dir, 'objects', stray), 'older');
+      expect((await put(stray, 1)).statusCode).toBe(409);
+      expect(readFileSync(join(dir, 'objects', stray), 'utf8')).toBe('older');
+      expect(rows()).toEqual([]);
+
+      // Sending an id again keeps the first upload and its row.
+      const id = randomUUID();
+      expect((await put(id, 1)).statusCode).toBe(201);
+      expect((await put(id, 2)).statusCode).toBe(409);
+      expect(readFileSync(join(dir, 'objects', id))).toEqual(Buffer.alloc(32, 1));
+      expect(rows()).toEqual([{ id }]);
+    } finally {
+      db.close();
+    }
+  });
+  it('clears unfinished uploads at startup', async () => {
+    await app.close();
+    const unfinished = join(dir, 'tmp', 'a1'.repeat(32));
+    const unrelated = join(dir, 'tmp', 'notes.txt');
+    writeFileSync(unfinished, 'partial');
+    writeFileSync(unrelated, 'keep');
+    app = await buildApp({
+      origin: 'https://test.example.ts.net',
+      rpID: 'test.example.ts.net',
+      dataDir: dir,
+      production: true,
+      host: '127.0.0.1',
+    });
+    expect(existsSync(unfinished)).toBe(false);
+    expect(existsSync(unrelated)).toBe(true);
   });
   it('changes the access of another device from a fresh admin session', async () => {
     const change = (id: string, role: string, from = headers()) =>
