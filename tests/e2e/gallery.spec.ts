@@ -626,6 +626,33 @@ test('browser upload, encrypted storage, second-device viewing, and recovery', a
     await page.evaluate(() => scrollTo(0, 0));
     for (const at of [0, 0.3, 0.6, 1, 0.1]) await steadyAt(at);
   }
+  // Thumbnails seen a moment ago come back without another download.
+  const allLoaded = () =>
+    expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            [...document.querySelectorAll('.image-card')].filter((card) => {
+              const box = card.getBoundingClientRect();
+              const near = box.top <= innerHeight + 250 && box.bottom >= -250;
+              return near && !card.querySelector('img');
+            }).length,
+        ),
+      )
+      .toBe(0);
+  await steadyAt(0);
+  await allLoaded();
+  await steadyAt(0.5);
+  await allLoaded();
+  let downloads = 0;
+  const countDownload = (req: { url(): string }) => {
+    if (req.url().includes('/api/objects/')) downloads++;
+  };
+  page.on('request', countDownload);
+  await steadyAt(0);
+  await allLoaded();
+  expect(downloads).toBe(0);
+  page.off('request', countDownload);
   // The thumbnail size changes the columns and the row height, and the window
   // follows. Each device's size is saved on the server.
   const columns = async () => (await layout()).columns;
