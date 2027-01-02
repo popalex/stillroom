@@ -107,6 +107,47 @@ describe('private API', () => {
       expect((await app.inject({ url, headers: headers('invalid') })).statusCode).toBe(401);
     }
   });
+  it('applies the same access checks however a path is spelled', async () => {
+    const created = vault();
+    await app.inject({ method: 'POST', url: '/api/vault', headers: headers(), payload: created });
+    const id = randomUUID();
+    await app.inject({
+      method: 'PUT',
+      url: `/api/objects/${id}`,
+      headers: { ...headers(), 'content-type': 'application/octet-stream' },
+      payload: Buffer.alloc(32, 1),
+    });
+    const committed = await app.inject({
+      method: 'PUT',
+      url: '/api/catalog',
+      headers: headers(),
+      payload: { revision: 1, catalog: created.catalog, objects: [id] },
+    });
+    expect(committed.statusCode).toBe(200);
+    const revoked = await app.inject({
+      method: 'DELETE',
+      url: '/api/devices/viewer',
+      headers: headers(),
+    });
+    expect(revoked.statusCode).toBe(200);
+    for (const prefix of ['/api', '/%61pi', '/a%70i', '/%61%70%69'])
+      for (const path of ['/vault', `/objects/${id}`, '/preferences', '/devices', '/missing']) {
+        const url = prefix + path;
+        const denied = await app.inject({ url, headers: headers(viewerToken, '100.80.0.2') });
+        expect(denied.statusCode, url).toBe(401);
+        expect(denied.headers['cache-control'], url).toBe('no-store');
+      }
+    const read = await app.inject({ url: '/%61pi/vault', headers: headers() });
+    expect(read.statusCode).toBe(200);
+    expect(read.headers['cache-control']).toBe('no-store');
+    const { origin: _origin, ...noOrigin } = headers();
+    for (const url of ['/api/auth/logout', '/%61pi/auth/logout'])
+      expect((await app.inject({ method: 'POST', url, headers: noOrigin })).statusCode, url).toBe(
+        403,
+      );
+    const status = await app.inject({ url: '/api/status?x=1', headers: headers('') });
+    expect(status.statusCode).toBe(200);
+  });
   it('rejects ambiguous forwarded addresses, wrong HTTPS hosts, and Funnel traffic', async () => {
     for (const overrides of [
       { 'x-forwarded-for': '100.80.0.1, 100.80.0.2' },
