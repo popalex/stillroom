@@ -472,6 +472,25 @@ export async function buildApp(config: Config) {
     );
     return { token: value, expiresIn: 600 };
   });
+  app.put('/api/devices/:id/role', async (req) => {
+    freshAdmin(req);
+    const id = (req.params as { id: string }).id;
+    const { role } = z.object({ role: z.enum(['admin', 'viewer']) }).parse(req.body);
+    // The device making the change stays an admin, so there is always at least one.
+    if (id === req.owner!.id)
+      fail(400, 'Use another administrative device to change the access of this one.');
+    db.transaction(() => {
+      const result = db
+        .prepare('UPDATE credentials SET role=? WHERE id=? AND revoked=0')
+        .run(role, id);
+      if (!result.changes) fail(404, 'This device is no longer enrolled.');
+      // Its page shows controls for the old role until it signs in again.
+      db.prepare('DELETE FROM sessions WHERE credential_id=?').run(id);
+      // A former admin must not keep a code that could enroll another one.
+      if (role === 'viewer') db.prepare('DELETE FROM invitations WHERE issuer=?').run(id);
+    })();
+    return { ok: true };
+  });
   app.delete('/api/devices/:id', async (req) => {
     freshAdmin(req);
     const id = (req.params as { id: string }).id;

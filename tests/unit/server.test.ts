@@ -729,6 +729,64 @@ describe('private API', () => {
     expect(await withMaintenanceLock(dir, () => drainDeletions(db, dir))).toBe(0);
     db.close();
   });
+  it('changes the access of another device from a fresh admin session', async () => {
+    const change = (id: string, role: string, from = headers()) =>
+      app.inject({
+        method: 'PUT',
+        url: `/api/devices/${id}/role`,
+        headers: from,
+        payload: { role },
+      });
+    const phone = headers(viewerToken, '100.80.0.2');
+    const signIn = () => {
+      const db = openStore(dir);
+      db.prepare('INSERT OR REPLACE INTO sessions VALUES (?,?,?,?,?)').run(
+        hash(viewerToken),
+        'viewer',
+        Date.now(),
+        Date.now(),
+        '100.80.0.2',
+      );
+      db.close();
+    };
+    expect((await change('viewer', 'admin', phone)).statusCode).toBe(403);
+    expect((await change('admin', 'viewer')).statusCode).toBe(400);
+    expect((await change('viewer', 'owner')).statusCode).toBe(400);
+    expect((await change('missing', 'admin')).statusCode).toBe(404);
+
+    expect((await change('viewer', 'admin')).statusCode).toBe(200);
+    expect((await app.inject({ url: '/api/devices', headers: phone })).statusCode).toBe(401);
+    signIn();
+    expect((await app.inject({ url: '/api/devices', headers: phone })).statusCode).toBe(200);
+    const invited = await app.inject({
+      method: 'POST',
+      url: '/api/invitations',
+      headers: phone,
+      payload: { role: 'admin', ip: '100.80.0.3' },
+    });
+    expect(invited.statusCode).toBe(200);
+
+    expect((await change('viewer', 'viewer')).statusCode).toBe(200);
+    const enroll = await app.inject({
+      method: 'POST',
+      url: '/api/auth/register/options',
+      headers: headers('', '100.80.0.3'),
+      payload: { token: invited.json().token, label: 'Another admin' },
+    });
+    expect(enroll.statusCode).toBe(403);
+    signIn();
+    expect((await app.inject({ url: '/api/devices', headers: phone })).statusCode).toBe(403);
+
+    const db = openStore(dir);
+    db.prepare("UPDATE sessions SET created=? WHERE credential_id='admin'").run(
+      Date.now() - 6 * 60_000,
+    );
+    expect((await change('viewer', 'admin')).statusCode).toBe(401);
+    db.prepare("UPDATE sessions SET created=? WHERE credential_id='admin'").run(Date.now());
+    db.prepare("UPDATE credentials SET revoked=1 WHERE id='viewer'").run();
+    db.close();
+    expect((await change('viewer', 'admin')).statusCode).toBe(404);
+  });
   it('revokes active sessions immediately and protects the current admin', async () => {
     expect(
       (await app.inject({ method: 'DELETE', url: '/api/devices/admin', headers: headers() }))
