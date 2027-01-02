@@ -271,15 +271,14 @@ export function App() {
     const check = () => {
       if (document.visibilityState === 'hidden' || Date.now() - lastAction > 5 * 60_000) lock();
     };
-    for (const name of ['pointerdown', 'keydown', 'touchstart'])
-      window.addEventListener(name, activity, { passive: true });
+    const events = ['pointerdown', 'keydown', 'touchstart', 'wheel'];
+    for (const name of events) window.addEventListener(name, activity, { passive: true });
     document.addEventListener('visibilitychange', check);
     const timer = setInterval(check, 10_000);
     return () => {
       clearInterval(timer);
       document.removeEventListener('visibilitychange', check);
-      for (const name of ['pointerdown', 'keydown', 'touchstart'])
-        window.removeEventListener(name, activity);
+      for (const name of events) window.removeEventListener(name, activity);
     };
   }, [status?.user, lock]);
   if (opened && status?.user) return <Gallery initial={opened} user={status.user} onLock={lock} />;
