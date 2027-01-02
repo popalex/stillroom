@@ -33,36 +33,43 @@ import { rememberTheme, savedTheme } from './theme';
 import { neighbours, PreviewCache } from './previews';
 import { useSharpImage } from './sharpen';
 import { sortImages } from './sorting';
+import { ThumbnailCache } from './thumbnails';
 import { Brand, Dialog, ErrorNotice, Icon, message, useTask, type OpenVault } from './App';
 
-function useImage(ref: ObjectRef, vault: VaultKey, enabled = true) {
+function useThumbnail(ref: ObjectRef, vault: VaultKey, cache: ThumbnailCache, enabled: boolean) {
   const [url, setURL] = useState(''),
     [error, setError] = useState('');
   useEffect(() => {
     if (!enabled) return;
     const controller = new AbortController();
     let objectURL = '';
+    const show = (plain: Uint8Array<ArrayBuffer>) => {
+      objectURL = URL.createObjectURL(new Blob([plain], { type: 'image/webp' }));
+      setURL(objectURL);
+    };
     setURL('');
     setError('');
-    void (async () => {
+    const load = async () => {
       try {
         const data = await fetchObject(ref.id, controller.signal);
         const plain = await decryptObject(vault, ref, data);
         controller.signal.throwIfAborted();
-        objectURL = URL.createObjectURL(new Blob([plain], { type: 'image/webp' }));
-        plain.fill(0);
-        setURL(objectURL);
+        show(plain);
+        cache.add(ref.id, plain);
       } catch (e) {
         if (!controller.signal.aborted) setError(message(e));
       }
-    })();
+    };
+    const cached = cache.get(ref.id);
+    if (cached) show(cached);
+    else void load();
     return () => {
       controller.abort();
       // Chrome loads an <img> src in a later task, even after the element is removed.
       // Revoking now makes that load fail with ERR_FILE_NOT_FOUND.
       if (objectURL) setTimeout(() => URL.revokeObjectURL(objectURL), 1000);
     };
-  }, [ref.id, enabled, vault]);
+  }, [ref.id, enabled, vault, cache]);
   return { url: enabled ? url : '', error };
 }
 // Neighbours wait for the open image, then load two at a time so they share the
@@ -139,6 +146,7 @@ const gridSizeIcons = { small: 'size-small', medium: 'grid', large: 'size-large'
 function Thumbnail({
   image,
   vault,
+  cache,
   index,
   open,
   selecting,
@@ -147,6 +155,7 @@ function Thumbnail({
 }: {
   image: ImageEntry;
   vault: VaultKey;
+  cache: ThumbnailCache;
   index: number;
   open: () => void;
   selecting: boolean;
@@ -162,7 +171,7 @@ function Thumbnail({
     if (ref.current) observer.observe(ref.current);
     return () => observer.disconnect();
   }, []);
-  const { url, error } = useImage(image.thumbnail, vault, near);
+  const { url, error } = useThumbnail(image.thumbnail, vault, cache, near);
   const well = useRef<HTMLSpanElement>(null),
     canvas = useRef<HTMLCanvasElement>(null);
   const sharp = useSharpImage(image, vault, Boolean(url), well, canvas);
@@ -451,6 +460,12 @@ export function Gallery({
     return () => window.removeEventListener('keydown', handle);
   });
   const previews = usePreviews(images, selectedIndex, initial.vault);
+  const thumbnails = useMemo(() => new ThumbnailCache(), [initial.vault]);
+  useEffect(() => () => thumbnails.clear(), [thumbnails]);
+  useEffect(
+    () => thumbnails.keep(new Set(catalog.images.map((image) => image.thumbnail.id))),
+    [thumbnails, catalog.images],
+  );
   // The deletion dialog doubles as the one for uncategorized images, which is not
   // a category and so cannot collide with a real name.
   const deletingLoose = deletingCategory === 'uncategorized';
@@ -986,6 +1001,7 @@ export function Gallery({
                   image={image}
                   index={shown.start + offset}
                   vault={initial.vault}
+                  cache={thumbnails}
                   open={() => setSelected(image.id)}
                   selecting={selecting}
                   checked={chosen.has(image.id)}
