@@ -1672,8 +1672,10 @@ function Viewer({
           onSubmit={(e) => {
             e.preventDefault();
             void task.run(async () => {
+              const filename = name.trim();
+              if (!filename) throw new Error('Enter a filename.');
               const { category, added } = resolveChoice(choice, categories);
-              await save({ name: name.trim(), category }, added);
+              await save({ name: filename, category }, added);
               setChoice({ category, creating: false, newName: '' });
               setEditing(false);
             });
@@ -1684,7 +1686,10 @@ function Viewer({
             <input
               value={name}
               maxLength={512}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => {
+                task.setError('');
+                setName(e.target.value);
+              }}
               required
             />
           </label>
