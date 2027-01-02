@@ -81,6 +81,10 @@ const tailnetIP = (ip: string) => {
   const octets = ip.split('.').map(Number);
   return isIP(ip) === 4 && octets[0] === 100 && octets[1] >= 64 && octets[1] <= 127;
 };
+// Access checks must see the route the router chose. The raw URL can spell the same
+// route another way, such as with percent-encoding. Only unmatched requests lack one.
+const routeOf = (req: FastifyRequest) => req.routeOptions.url ?? req.url;
+const isAPI = (req: FastifyRequest) => routeOf(req).startsWith('/api/');
 const MAX_OBJECT = 25 * 1024 * 1024 + 16;
 const IDLE = 5 * 60_000;
 const ABSOLUTE = 8 * 60 * 60_000;
@@ -158,7 +162,7 @@ export async function buildApp(config: Config) {
       .header('Referrer-Policy', 'no-referrer')
       .header('X-Frame-Options', 'DENY')
       .header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
-    if (req.url.startsWith('/api/')) reply.header('Cache-Control', 'no-store');
+    if (isAPI(req)) reply.header('Cache-Control', 'no-store');
     if (config.production)
       reply
         .header('Strict-Transport-Security', 'max-age=31536000')
@@ -180,13 +184,13 @@ export async function buildApp(config: Config) {
       req.deviceIP = normalizeIP(ip as string);
       if (!tailnetIP(req.deviceIP)) fail(403, 'This device is not on the private network.');
     } else req.deviceIP = normalizeIP(req.ip);
-    if (req.url.startsWith('/api/') && !['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+    if (isAPI(req) && !['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
       if (req.headers.origin !== config.origin || req.headers['x-vault-request'] !== '1')
         fail(403, 'Request origin rejected.');
     }
   });
   app.addHook('preHandler', async (req) => {
-    if (!req.url.startsWith('/api/')) return;
+    if (!isAPI(req)) return;
     const sessionToken = req.cookies[cookieName];
     if (sessionToken) {
       const session = db
@@ -209,7 +213,8 @@ export async function buildApp(config: Config) {
         );
       } else db.prepare('DELETE FROM sessions WHERE hash=?').run(hash(sessionToken));
     }
-    if (req.url !== '/api/status' && !req.url.startsWith('/api/auth/') && !req.owner)
+    const route = routeOf(req);
+    if (route !== '/api/status' && !route.startsWith('/api/auth/') && !req.owner)
       fail(401, 'Sign in to continue.');
   });
 
@@ -643,7 +648,7 @@ export async function buildApp(config: Config) {
   if (config.staticDir && existsSync(config.staticDir)) {
     await app.register(serveStatic, { root: config.staticDir, cacheControl: false });
     app.setNotFoundHandler((req, reply) =>
-      req.url.startsWith('/api/')
+      isAPI(req)
         ? reply.code(404).send({ error: 'Not found.' })
         : reply.header('Cache-Control', 'no-store').sendFile('index.html'),
     );
