@@ -296,7 +296,8 @@ export function Gallery({
   const finePointer = useMemo(() => matchMedia('(pointer: fine)').matches, []);
   const [sortOrder, setSortOrder] = useState<SortOrder>('date-desc');
   const [sortLoaded, setSortLoaded] = useState(false);
-  const [sortLoadError, setSortLoadError] = useState('');
+  const [preferencesError, setPreferencesError] = useState(''),
+    [preferencesAttempt, setPreferencesAttempt] = useState(0);
   const sortTask = useTask();
   // Starts from the cookie, so the page keeps its theme while the saved one loads.
   const [theme, setTheme] = useState<Theme>(savedTheme);
@@ -305,6 +306,7 @@ export function Gallery({
   const sizeTask = useTask();
   useEffect(() => {
     const controller = new AbortController();
+    setPreferencesError('');
     void api<Preferences>('/preferences', 'GET', undefined, controller.signal)
       .then((preferences) => {
         if (controller.signal.aborted) return;
@@ -314,13 +316,13 @@ export function Gallery({
       })
       .catch((error) => {
         if (!controller.signal.aborted)
-          setSortLoadError(`Could not load the saved sort order. ${message(error)}`);
+          setPreferencesError(`Could not load this device's settings. ${message(error)}`);
       })
       .finally(() => {
         if (!controller.signal.aborted) setSortLoaded(true);
       });
     return () => controller.abort();
-  }, [user.id]);
+  }, [user.id, preferencesAttempt]);
   // The theme lives on <html> so the tokens switch everywhere, dialogs included,
   // and in a cookie so the next load and the sign-in screens start with it.
   useEffect(() => rememberTheme(theme), [theme]);
@@ -803,7 +805,6 @@ export function Gallery({
                   void sortTask.run(async (signal) => {
                     const previous = sortOrder;
                     setSortOrder(next);
-                    setSortLoadError('');
                     try {
                       await api<Preferences>('/preferences', 'PUT', { sortOrder: next }, signal);
                     } catch (error) {
@@ -935,7 +936,13 @@ export function Gallery({
           </div>
         </header>
         {!selecting && <ErrorNotice error={task.error} />}
-        <ErrorNotice error={sortLoadError || sortTask.error || themeTask.error || sizeTask.error} />
+        {preferencesError && (
+          <div className="error" role="alert">
+            {preferencesError}{' '}
+            <button onClick={() => setPreferencesAttempt(preferencesAttempt + 1)}>Try again</button>
+          </div>
+        )}
+        <ErrorNotice error={sortTask.error || themeTask.error || sizeTask.error} />
         {pendingDeletions > 0 && (
           <p role="alert" className="notice-strip">
             Removed from the gallery, but {pendingDeletions} encrypted files still need deletion.
