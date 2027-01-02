@@ -7,6 +7,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from 'react';
+import { flushSync } from 'react-dom';
 import { startAuthentication, startRegistration } from '@simplewebauthn/browser';
 import type {
   PublicKeyCredentialCreationOptionsJSON,
@@ -258,8 +259,12 @@ export function App() {
     void loadStatus();
   }, [loadStatus]);
   const lock = useCallback(() => {
-    setOpened(null);
-    setStatus((s) => (s ? { ...s, user: null } : s));
+    // Close the gallery now rather than on the next render, so its downloads are
+    // cancelled before the session ends.
+    flushSync(() => {
+      setOpened(null);
+      setStatus((s) => (s ? { ...s, user: null } : s));
+    });
     void api('/auth/logout', 'POST').catch(() => {});
   }, []);
   useEffect(() => {
