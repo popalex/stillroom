@@ -137,3 +137,28 @@ it('sweeps uploaded files that no catalog commit ever adopted', async () => {
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+it('queues every orphan before removing any file, so a commit cannot adopt one', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'stillroom-sweep-'));
+  const db = openStore(dir);
+  try {
+    const ids = [randomUUID(), randomUUID(), randomUUID()].sort();
+    for (const id of ids) {
+      await writeFile(join(dir, 'objects', id), Buffer.alloc(32, 1));
+      db.prepare('INSERT INTO objects VALUES (?,32,0)').run(id);
+    }
+    const queued = () =>
+      (db.prepare('SELECT id FROM pending_deletions ORDER BY id').all() as { id: string }[]).map(
+        (row) => row.id,
+      );
+    const sweep = sweepOrphans(db, dir);
+    // The sweep is waiting on its first file here, which is when a commit can run.
+    expect(queued()).toEqual(ids);
+    expect(await sweep).toBe(3);
+    expect(queued()).toEqual([]);
+    expect(db.prepare('SELECT * FROM objects').all()).toEqual([]);
+  } finally {
+    db.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
