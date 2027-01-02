@@ -17,7 +17,7 @@ import {
   createWriteStream,
   createReadStream,
 } from 'node:fs';
-import { link, unlink, stat } from 'node:fs/promises';
+import { link, readdir, unlink, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isIP } from 'node:net';
 import { Transform, type Readable } from 'node:stream';
@@ -130,6 +130,13 @@ export async function buildApp(config: Config) {
         cleanup = undefined;
       });
   };
+  // No upload can be running yet, so these belong to a process that was killed.
+  // Uploads are named by token(); anything else in there is not ours to delete.
+  for (const name of await readdir(join(config.dataDir, 'tmp')))
+    if (/^[0-9a-f]{64}$/.test(name))
+      await unlink(join(config.dataDir, 'tmp', name)).catch((error) =>
+        logOnce(`Could not delete an unfinished upload: ${error.code ?? 'unknown error'}`),
+      );
   retryDeletions();
   await cleanup;
   sweep();
@@ -660,14 +667,23 @@ export async function buildApp(config: Config) {
         createWriteStream(temporary, { flags: 'wx', mode: 0o600, flush: true }),
       );
       if (bytes < 16) fail(400, 'Encrypted image is incomplete.');
+      // The row goes first. If the server dies before the file is in place, the sweep
+      // removes the row, but it would never find a file that had no row.
+      try {
+        db.prepare('INSERT INTO objects VALUES (?,?,?)').run(id, bytes, Date.now());
+      } catch (e) {
+        if ((e as { code?: string }).code === 'SQLITE_CONSTRAINT_PRIMARYKEY')
+          fail(409, 'This object already exists.');
+        throw e;
+      }
       try {
         await link(temporary, destination);
       } catch (e) {
+        db.prepare('DELETE FROM objects WHERE id=?').run(id);
         if ((e as NodeJS.ErrnoException).code === 'EEXIST')
           fail(409, 'This object already exists.');
         throw e;
       }
-      db.prepare('INSERT INTO objects VALUES (?,?,?)').run(id, bytes, Date.now());
       return reply.code(201).send({ id });
     } finally {
       activeUploads--;
