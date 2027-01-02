@@ -116,6 +116,8 @@ The first implementation includes passkey enrollment and login, device permissio
 
    Sessions and credentials are bound to the enrolled source address. Use the device address shown by Tailscale. Both Tailscale IPv4 and IPv6 addresses are accepted, but enrollment and subsequent access must use the same address. If a device is removed and re-enrolled in Tailscale with a different address, enroll its app credential again. Keep a second administrative credential available, ideally backed by a spare hardware key. To enroll it, issue an administrative invitation for the intended device address.
 
+   To change a device's access later, open Manage devices on an administrative device and choose Make admin or Make viewer. The device is signed out and has its new access at the next sign-in; it does not need to enroll again. A device cannot change its own access, so at least one admin always remains.
+
    Revoke a lost device's passkey from another administrative session and remove the device from Tailscale. A copied decryption key or already-downloaded images cannot be revoked. Full key rotation and collection re-encryption are not automated in this version. Suspected vault-key exposure requires creating a new vault and importing from trusted originals.
 
 5. Back up and recover.
