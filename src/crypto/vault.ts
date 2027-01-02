@@ -23,7 +23,11 @@ export function toBase64(bytes: Uint8Array): string {
 }
 export function fromBase64(text: string): Uint8Array<ArrayBuffer> {
   const decoded = atob(text);
-  return Uint8Array.from(decoded, (c) => c.charCodeAt(0));
+  // Catalogs run to megabytes, where Uint8Array.from with a callback is about ten
+  // times slower than this loop.
+  const bytes = new Uint8Array(decoded.length);
+  for (let i = 0; i < decoded.length; i++) bytes[i] = decoded.charCodeAt(i);
+  return bytes;
 }
 export async function deriveInWorker(passphrase: string, salt: Uint8Array) {
   const worker = new Worker(new URL('./kdf.worker.ts', import.meta.url), { type: 'module' });

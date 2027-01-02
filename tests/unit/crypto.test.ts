@@ -7,6 +7,7 @@ import {
   encryptObject,
   fromBase64,
   recoverVault,
+  toBase64,
   unlockVault,
 } from '../../src/crypto/vault';
 import { deriveArgon } from '../../src/crypto/argon';
@@ -15,6 +16,15 @@ import { randomUUID } from 'node:crypto';
 
 const passphrase = 'copper orchard sailboat winter river';
 describe('encrypted vault format', () => {
+  it('round-trips every byte value through base64 and rejects malformed text', () => {
+    const every = Uint8Array.from({ length: 20_000 }, (_, i) => i % 256);
+    for (const length of [0, 1, 2, 3, 256, 20_000]) {
+      const bytes = every.slice(0, length);
+      expect(toBase64(bytes)).toBe(Buffer.from(bytes).toString('base64'));
+      expect(fromBase64(toBase64(bytes))).toEqual(bytes);
+    }
+    expect(() => fromBase64('not base64!')).toThrow();
+  });
   it('unlocks on a second client and rejects incorrect passwords', async () => {
     const { vault, envelope } = await createVault(passphrase, deriveArgon);
     const input = new TextEncoder().encode('private photograph bytes');
