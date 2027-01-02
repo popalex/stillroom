@@ -2,7 +2,7 @@ Stillroom is a private image gallery for one owner. Upload through the website o
 
 The first implementation includes passkey enrollment and login, device permissions, browser encryption, recovery secrets, batch upload, categories, search, preview navigation, original download, and backup snapshots. It has not undergone an independent security review. Test it with disposable images before relying on it for sensitive material.
 
-1. Run locally with Node.js 24 and pnpm 11.5.2.
+1. Run locally with Node.js 26 and pnpm. With nvm, `nvm use` picks the Node version from `.nvmrc`. `packageManager` in `package.json` sets the pnpm version.
 
    ```sh
    make install

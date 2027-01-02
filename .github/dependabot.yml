@@ -28,7 +28,7 @@ updates:
     schedule:
       interval: weekly
     ignore:
-      # package.json requires Node 24.
+      # package.json requires Node 26.
       - dependency-name: node
         update-types: ['version-update:semver-major']
 
