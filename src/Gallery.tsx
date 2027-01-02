@@ -1489,8 +1489,8 @@ function Viewer({
   busy,
   position,
   onClose,
-  previous,
-  next,
+  previous: toPrevious,
+  next: toNext,
   save,
   remove,
 }: {
@@ -1508,12 +1508,15 @@ function Viewer({
   remove: () => Promise<void>;
 }) {
   const { url, stale, error } = usePreview(previews, image.preview);
+  const [editing, setEditing] = useState(false),
+    [confirmDelete, setConfirmDelete] = useState(false);
+  // Another image replaces this viewer, and with it anything typed into the form.
+  const previous = editing ? undefined : toPrevious,
+    next = editing ? undefined : toNext;
   const { frame, picture, view, smooth, panning, zoom, handlers } = useZoom(
     image.id,
     (direction) => (direction < 0 ? previous?.() : next?.()),
   );
-  const [editing, setEditing] = useState(false),
-    [confirmDelete, setConfirmDelete] = useState(false);
   const [name, setName] = useState(image.name),
     [choice, setChoice] = useState<CategoryChoice>({
       category: image.category,
