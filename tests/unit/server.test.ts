@@ -765,6 +765,42 @@ describe('private API', () => {
       db.close();
     }
   });
+  it('has browsers check the page on every load and keep hashed assets', async () => {
+    await app.close();
+    const staticDir = join(dir, 'site');
+    mkdirSync(join(staticDir, 'assets'), { recursive: true });
+    writeFileSync(join(staticDir, 'index.html'), '<div id="root"></div>');
+    writeFileSync(join(staticDir, 'favicon.svg'), '<svg/>');
+    writeFileSync(join(staticDir, 'assets', 'index-abc123.js'), 'run()');
+    app = await buildApp({
+      origin: 'https://test.example.ts.net',
+      rpID: 'test.example.ts.net',
+      dataDir: dir,
+      production: true,
+      host: '127.0.0.1',
+      staticDir,
+    });
+    const get = (url: string, extra = {}) =>
+      app.inject({ url, headers: { ...headers(''), ...extra } });
+    // The last two are not files, so they get the page and must be treated like it.
+    for (const url of ['/', '/index.html', '/favicon.svg', '/a/page', '/assets/gone-abc123.js']) {
+      const res = await get(url);
+      expect(res.statusCode, url).toBe(200);
+      expect(res.headers['cache-control'], url).toBe('no-cache');
+    }
+    const asset = await get('/assets/index-abc123.js');
+    expect(asset.body).toBe('run()');
+    expect(asset.headers['cache-control']).toBe('public, max-age=31536000, immutable');
+
+    // An unchanged page costs no download; a new one is sent in full.
+    const etag = (await get('/')).headers.etag;
+    expect((await get('/', { 'if-none-match': etag })).statusCode).toBe(304);
+    writeFileSync(join(staticDir, 'index.html'), '<div id="root" class="new"></div>');
+    const updated = await get('/', { 'if-none-match': etag });
+    expect(updated.statusCode).toBe(200);
+    expect(updated.body).toContain('new');
+    expect((await get('/api/status')).headers['cache-control']).toBe('no-store');
+  });
   it('clears unfinished uploads at startup', async () => {
     await app.close();
     const unfinished = join(dir, 'tmp', 'a1'.repeat(32));
