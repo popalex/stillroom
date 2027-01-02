@@ -130,6 +130,18 @@ The first implementation includes passkey enrollment and login, device permissio
 
    For restoration, stop the app, verify the snapshot's hashes, and copy `vault.sqlite` and `objects/` into a new empty data directory. Do not overlay an old SQLite WAL. Restore ownership and permissions, retain the original HTTPS origin, and restart. Use a saved administrative passkey and your vault passphrase or recovery secret. Test this process before deleting any source images.
 
+   If you lose your only administrative passkey, or its device's Tailscale address changes, reset access on the server. Run this as the user that owns the data directory:
+
+   ```sh
+   make reset-access DATA_DIR=./data-tailscale
+   docker compose restart viewer
+   cat data-tailscale/bootstrap-token
+   ```
+
+   The command lists the enrolled devices and asks you to type `reset`. It then removes every device, session, and pending enrollment code, including viewing devices, and the restarted server writes a new enrollment code. Enter that code on the website as in step 3, unlock with your vault passphrase or recovery secret, and enroll your other devices again. Images and vault keys are not changed. If you have lost both the passphrase and the recovery secret, this does not bring the images back.
+
+   The command first saves the previous database in the data directory as `vault-before-reset-<time>.sqlite`. Delete that file once you can sign in again. Anyone who can write to the data directory can reset access this way, but they cannot decrypt the images without the passphrase or recovery secret.
+
    Permanent deletion updates the encrypted catalog and removes the selected image files from live storage. Failed file cleanup stays queued and retries every 30 seconds and at startup; the admin gallery shows a warning while files remain. Existing backups, downloads, source files, and storage snapshots are separate copies. File deletion does not guarantee forensic erasure from an SSD. Files uploaded but never committed to the catalog, which an interrupted batch can leave behind, are swept at startup and once a day. The sweep skips anything younger than an hour so an upload in flight is never touched.
 
    An interrupted backup or deletion can leave `DATA_DIR/maintenance.lock`. If operations keep reporting that maintenance is running, stop the app and all backup processes, remove that empty directory with `rmdir`, then restart. For the deployment above, the path is `data-tailscale/maintenance.lock`. Do not remove the lock while either process is active.
