@@ -18,7 +18,7 @@ import {
   createReadStream,
 } from 'node:fs';
 import { link, readdir, unlink, stat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { isIP } from 'node:net';
 import { Transform, type Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -700,11 +700,21 @@ export async function buildApp(config: Config) {
   });
   app.get('/api/*', async () => fail(404, 'Not found.'));
   if (config.staticDir && existsSync(config.staticDir)) {
-    await app.register(serveStatic, { root: config.staticDir, cacheControl: false });
+    const assets = join(config.staticDir, 'assets') + sep;
+    await app.register(serveStatic, {
+      root: config.staticDir,
+      cacheControl: false,
+      // Vite puts a hash of the content in every name under assets/, so those never
+      // change. The page that names them must be checked on every load, or a browser
+      // can keep running the previous version after an update.
+      setHeaders: (reply, path) =>
+        void reply.header(
+          'Cache-Control',
+          path.startsWith(assets) ? 'public, max-age=31536000, immutable' : 'no-cache',
+        ),
+    });
     app.setNotFoundHandler((req, reply) =>
-      isAPI(req)
-        ? reply.code(404).send({ error: 'Not found.' })
-        : reply.header('Cache-Control', 'no-store').sendFile('index.html'),
+      isAPI(req) ? reply.code(404).send({ error: 'Not found.' }) : reply.sendFile('index.html'),
     );
   }
   return app;
