@@ -50,6 +50,27 @@ describe('object upload', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     vi.unstubAllGlobals();
   });
+  it('keeps the status when the answer is not JSON', async () => {
+    const page = (status: number) => new Response('<h1>Error</h1>', { status });
+    const upload = () =>
+      uploadObject('a'.repeat(8), new Uint8Array([1]), new AbortController().signal, () =>
+        Promise.resolve(),
+      );
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => page(413)),
+    );
+    await expect(upload()).rejects.toMatchObject({
+      status: 413,
+      message: 'Upload failed. The server answered with status 413.',
+    });
+    const responses = [page(429), ok()];
+    const fetchMock = vi.fn(async () => responses.shift()!);
+    vi.stubGlobal('fetch', fetchMock);
+    await upload();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    vi.unstubAllGlobals();
+  });
   it('stops retrying once the batch is aborted', async () => {
     const fetchMock = vi.fn(async () => busy());
     vi.stubGlobal('fetch', fetchMock);
