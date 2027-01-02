@@ -146,7 +146,16 @@ export async function recoverVault(
   const secret = Uint8Array.from(hex.match(/../g)!, (b) => parseInt(b, 16));
   let raw: Uint8Array | undefined, wrapping: Uint8Array | undefined;
   try {
-    raw = await open(await importKey(secret), envelope.recovery, aad(envelope.vaultId, 'recovery'));
+    try {
+      raw = await open(
+        await importKey(secret),
+        envelope.recovery,
+        aad(envelope.vaultId, 'recovery'),
+      );
+    } catch {
+      throw new Error('Recovery failed. Check the recovery secret and try again.');
+    }
+    // A failure from here on, such as a slow device timing out, is not the secret's.
     const salt = random(16);
     wrapping = await derive(newPassphrase, salt);
     const updated = {
@@ -155,8 +164,6 @@ export async function recoverVault(
       passphrase: await seal(await importKey(wrapping), raw, aad(envelope.vaultId, 'passphrase')),
     };
     return { envelope: updated, vault: { key: await importKey(raw), vaultId: envelope.vaultId } };
-  } catch {
-    throw new Error('Recovery failed. Check the recovery secret and try again.');
   } finally {
     secret.fill(0);
     raw?.fill(0);

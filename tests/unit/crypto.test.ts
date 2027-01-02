@@ -73,7 +73,15 @@ describe('encrypted vault format', () => {
     await expect(unlockVault(recovered.envelope, passphrase, deriveArgon)).rejects.toThrow();
     await expect(
       recoverVault(original.envelope, '00'.repeat(32), passphrase, deriveArgon),
-    ).rejects.toThrow();
+    ).rejects.toThrow('Check the recovery secret');
+  });
+  it('does not blame the recovery secret when the device is too slow', async () => {
+    const { envelope, recovery } = await createVault(passphrase, deriveArgon);
+    await expect(
+      recoverVault(envelope, recovery, passphrase, async () => {
+        throw new Error('Unlock timed out.');
+      }),
+    ).rejects.toThrow('Unlock timed out.');
   });
   it('encrypts category names and rejects forged catalog types', async () => {
     const { vault } = await createVault(passphrase, deriveArgon);
