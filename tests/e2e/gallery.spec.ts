@@ -721,11 +721,21 @@ test('browser upload, encrypted storage, second-device viewing, and recovery', a
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.clock.install();
   await page.reload();
+  // Added after the reload, so it cannot hold up the sign-out a reload causes.
+  await page.route('**/api/preferences', (route) => route.fulfill({ status: 500, json: {} }), {
+    times: 1,
+  });
   await page.getByRole('button', { name: 'Sign in with passkey' }).click();
   await page
     .getByLabel('Vault passphrase', { exact: true })
     .fill('a new passphrase for recovery testing');
   await page.getByRole('button', { name: 'Unlock collection', exact: true }).click();
+  // A failed settings load can be retried, which clears the message.
+  const settingsAlert = page.getByRole('alert').filter({ hasText: "this device's settings" });
+  await expect(settingsAlert).toBeVisible();
+  await settingsAlert.getByRole('button', { name: 'Try again' }).click();
+  await expect(settingsAlert).toHaveCount(0);
+  expect(browserErrors.splice(0)).toEqual([expect.stringContaining('500')]);
   // Closing a dialog returns focus to the button that opened it.
   const manage = page.getByRole('button', { name: 'Manage devices' });
   await manage.click();
@@ -742,7 +752,11 @@ test('browser upload, encrypted storage, second-device viewing, and recovery', a
   await expect(open).toHaveAttribute('aria-label', firstName!);
   // An open edit form holds the viewer on its image.
   await open.getByRole('button', { name: 'Edit details', exact: true }).click();
+  await open.getByLabel('Filename').fill('   ');
+  await open.getByRole('button', { name: 'Save details' }).click();
+  await expect(open.getByRole('alert')).toHaveText('Enter a filename.');
   await open.getByLabel('Filename').fill('unsaved name.png');
+  await expect(open.getByRole('alert')).toHaveCount(0);
   await open.getByRole('button', { name: 'New category', exact: true }).focus();
   await page.keyboard.press('ArrowRight');
   await expect(open).toHaveAttribute('aria-label', firstName!);
