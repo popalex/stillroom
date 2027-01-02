@@ -690,6 +690,56 @@ test('browser upload, encrypted storage, second-device viewing, and recovery', a
   expect(await page.evaluate(() => document.cookie)).not.toContain('stillroom-theme');
   await page.emulateMedia({ colorScheme: 'light' });
   await expect.poll(room).toBe(lightRoom);
+
+  // The page's clock is under the test's control from this load on.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.clock.install();
+  await page.reload();
+  await page.getByRole('button', { name: 'Sign in with passkey' }).click();
+  await page
+    .getByLabel('Vault passphrase', { exact: true })
+    .fill('a new passphrase for recovery testing');
+  await page.getByRole('button', { name: 'Unlock collection', exact: true }).click();
+  // Closing a dialog returns focus to the button that opened it.
+  const manage = page.getByRole('button', { name: 'Manage devices' });
+  await manage.click();
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(manage).toBeFocused();
+  const firstCard = page.locator('.image-card').first();
+  await firstCard.click();
+  const open = page.getByRole('dialog');
+  const firstName = await open.getAttribute('aria-label');
+  // Moving between images replaces the dialog, and focus still returns to the grid.
+  await page.keyboard.press('ArrowRight');
+  await expect(open).not.toHaveAttribute('aria-label', firstName!);
+  await page.keyboard.press('ArrowLeft');
+  await expect(open).toHaveAttribute('aria-label', firstName!);
+  // An open edit form holds the viewer on its image.
+  await open.getByRole('button', { name: 'Edit details', exact: true }).click();
+  await open.getByLabel('Filename').fill('unsaved name.png');
+  await open.getByRole('button', { name: 'New category', exact: true }).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(open).toHaveAttribute('aria-label', firstName!);
+  await expect(open.getByLabel('Filename')).toHaveValue('unsaved name.png');
+  await expect(open.getByRole('button', { name: 'Next image' })).toBeDisabled();
+  await open.getByRole('button', { name: 'Edit details', exact: true }).click();
+  await expect(open.getByRole('button', { name: 'Next image' })).toBeEnabled();
+  await page.keyboard.press('Escape');
+  await expect(open).toHaveCount(0);
+  await expect(firstCard).toBeFocused();
+  // Scrolling with the wheel counts as activity; five idle minutes still lock.
+  await page.clock.fastForward('04:00');
+  await page.mouse.move(800, 500);
+  // mouse.wheel returns before the page has seen the event.
+  const scrolled = page.evaluate(
+    () => new Promise<void>((done) => addEventListener('wheel', () => done(), { once: true })),
+  );
+  await page.mouse.wheel(0, 200);
+  await scrolled;
+  await page.clock.fastForward('02:00');
+  await expect(manage).toBeVisible();
+  await page.clock.fastForward('05:10');
+  await expect(page.getByRole('heading', { name: 'Open your collection' })).toBeVisible();
   expect(external).toEqual([]);
   expect(browserErrors).toEqual([]);
 });
