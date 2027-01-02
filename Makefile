@@ -4,7 +4,7 @@
 
 .DEFAULT_GOAL := help
 .PHONY: help install dev build typecheck format format-check test e2e check \
-	up down restart logs ps status setup-tailscale backup clean
+	up down restart logs ps status setup-tailscale backup reset-access clean
 
 help: ## List the targets
 	@grep -hE '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | \
@@ -73,6 +73,10 @@ setup-tailscale: ## Write .env with the Tailscale container's hostname
 backup: ## Snapshot the vault: make backup DIR=/path/to/new-backup-directory
 	@test -n "$(DIR)" || { echo 'Usage: make backup DIR=/path/to/new-backup-directory'; exit 2; }
 	pnpm backup "$(DIR)"
+
+# For a lost admin passkey. Asks before changing anything. See the README.
+reset-access: ## Remove every enrolled device: make reset-access DATA_DIR=./data-tailscale
+	pnpm reset-access
 
 clean: ## Delete build output and test results
 	rm -rf dist dist-server test-results playwright-report

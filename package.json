@@ -12,6 +12,7 @@
     "test": "vitest run tests/unit",
     "test:e2e": "playwright test",
     "backup": "tsx server/backup.ts",
+    "reset-access": "tsx server/reset-access.ts",
     "format": "prettier --write scripts src server shared tests *.ts *.json *.yaml",
     "format:check": "prettier --check scripts src server shared tests *.ts *.json *.yaml",
     "setup:tailscale": "node scripts/setup-tailscale.mjs"
