@@ -647,9 +647,9 @@ describe('private API', () => {
       ).statusCode,
     ).toBe(400);
     expect(readdirSync(join(dir, 'objects'))).toHaveLength(4);
-    mkdirSync(join(dir, 'maintenance.lock'));
-    expect((await app.inject(request)).statusCode).toBe(409);
-    rmdirSync(join(dir, 'maintenance.lock'));
+    await withMaintenanceLock(dir, async () => {
+      expect((await app.inject(request)).statusCode).toBe(409);
+    });
     const deleted = await app.inject(request);
     expect(deleted.statusCode).toBe(200);
     expect(deleted.json()).toEqual({ revision: 3, pending: 0 });

@@ -144,7 +144,7 @@ The first implementation includes passkey enrollment and login, device permissio
 
    Permanent deletion updates the encrypted catalog and removes the selected image files from live storage. Failed file cleanup stays queued and retries every 30 seconds and at startup; the admin gallery shows a warning while files remain. Existing backups, downloads, source files, and storage snapshots are separate copies. File deletion does not guarantee forensic erasure from an SSD. Files uploaded but never committed to the catalog, which an interrupted batch can leave behind, are swept at startup and once a day. The sweep skips anything younger than an hour so an upload in flight is never touched.
 
-   An interrupted backup or deletion can leave `DATA_DIR/maintenance.lock`. If operations keep reporting that maintenance is running, stop the app and all backup processes, remove that empty directory with `rmdir`, then restart. For the deployment above, the path is `data-tailscale/maintenance.lock`. Do not remove the lock while either process is active.
+   Backups and deletions take a lock on `DATA_DIR/maintenance.sqlite`, which the operating system releases if the process holding it stops or crashes. The file stays in place and is normally empty; do not delete it while the app or a backup is running. An empty `maintenance.lock` directory left by an earlier version is no longer used and can be removed.
 
 6. Verify changes.
 

@@ -1,4 +1,4 @@
-import { mkdir, rmdir } from 'node:fs/promises';
+import Database from 'better-sqlite3';
 import { join } from 'node:path';
 
 export class MaintenanceBusyError extends Error {
@@ -8,17 +8,21 @@ export class MaintenanceBusyError extends Error {
   }
 }
 
+// The lock is an open SQLite transaction on an otherwise empty file. The operating
+// system drops it when the holder exits, even after a crash, and it holds between
+// the server's container and a backup running on the host. The file itself stays.
 export async function withMaintenanceLock<T>(dataDir: string, work: () => Promise<T>): Promise<T> {
-  const path = join(dataDir, 'maintenance.lock');
+  const lock = new Database(join(dataDir, 'maintenance.sqlite'), { timeout: 0 });
   try {
-    await mkdir(path, { mode: 0o700 });
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw new MaintenanceBusyError();
-    throw error;
-  }
-  try {
+    try {
+      lock.exec('BEGIN EXCLUSIVE');
+    } catch (error) {
+      if ((error as { code?: string }).code?.startsWith('SQLITE_BUSY'))
+        throw new MaintenanceBusyError();
+      throw error;
+    }
     return await work();
   } finally {
-    await rmdir(path);
+    lock.close();
   }
 }
