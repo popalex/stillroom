@@ -21,7 +21,7 @@
     "@fastify/cookie": "^11.1.5",
     "@fastify/rate-limit": "^11.3.1",
     "@fastify/static": "^11.0.0",
-    "@fontsource-variable/hanken-grotesk": "5.3.1",
+    "@fontsource-variable/hanken-grotesk": "6.0.1",
     "@simplewebauthn/browser": "^14.2.0",
     "@simplewebauthn/server": "^14.2.1",
     "better-sqlite3": "^13.2.0",
