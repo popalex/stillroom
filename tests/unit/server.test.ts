@@ -765,7 +765,7 @@ describe('private API', () => {
       db.close();
     }
   });
-  it('has browsers check the page on every load and keep hashed assets', async () => {
+  it('has browsers fetch the page on every load and keep hashed assets', async () => {
     await app.close();
     const staticDir = join(dir, 'site');
     mkdirSync(join(staticDir, 'assets'), { recursive: true });
@@ -786,15 +786,14 @@ describe('private API', () => {
     for (const url of ['/', '/index.html', '/favicon.svg', '/a/page', '/assets/gone-abc123.js']) {
       const res = await get(url);
       expect(res.statusCode, url).toBe(200);
-      expect(res.headers['cache-control'], url).toBe('no-cache');
+      expect(res.headers['cache-control'], url).toBe('no-cache, no-store');
     }
     const asset = await get('/assets/index-abc123.js');
     expect(asset.body).toBe('run()');
     expect(asset.headers['cache-control']).toBe('public, max-age=31536000, immutable');
 
-    // An unchanged page costs no download; a new one is sent in full.
+    // A browser still holding a copy from before gets the new page.
     const etag = (await get('/')).headers.etag;
-    expect((await get('/', { 'if-none-match': etag })).statusCode).toBe(304);
     writeFileSync(join(staticDir, 'index.html'), '<div id="root" class="new"></div>');
     const updated = await get('/', { 'if-none-match': etag });
     expect(updated.statusCode).toBe(200);

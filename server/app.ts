@@ -705,12 +705,12 @@ export async function buildApp(config: Config) {
       root: config.staticDir,
       cacheControl: false,
       // Vite puts a hash of the content in every name under assets/, so those never
-      // change. The page that names them must be checked on every load, or a browser
-      // can keep running the previous version after an update.
+      // change. The page that names them is never stored, or a browser could keep
+      // running the previous version after an update.
       setHeaders: (reply, path) =>
         void reply.header(
           'Cache-Control',
-          path.startsWith(assets) ? 'public, max-age=31536000, immutable' : 'no-cache',
+          path.startsWith(assets) ? 'public, max-age=31536000, immutable' : 'no-cache, no-store',
         ),
     });
     app.setNotFoundHandler((req, reply) =>
