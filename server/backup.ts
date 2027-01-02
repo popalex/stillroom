@@ -2,7 +2,7 @@ import Database from 'better-sqlite3';
 import { mkdir, copyFile, writeFile, realpath } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { resolve, join, relative } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { withMaintenanceLock } from './maintenance.js';
 
@@ -12,10 +12,13 @@ export async function createBackup(dataDir: string, destination: string) {
 
 async function copyBackup(dataDir: string, destination: string) {
   const source = await realpath(dataDir);
-  const target = resolve(destination);
-  const inside = relative(source, target);
-  if (!inside || (!inside.startsWith('..') && !inside.startsWith('/')))
-    throw new Error('Choose a backup destination outside the data directory.');
+  // The destination does not exist yet, so follow symlinks in its parent instead.
+  const requested = resolve(destination);
+  const target = join(await realpath(dirname(requested)), basename(requested));
+  const path = relative(source, target);
+  // A name such as `..snapshot` also starts with two dots but is inside.
+  const outside = path === '..' || path.startsWith(`..${sep}`) || isAbsolute(path);
+  if (!outside) throw new Error('Choose a backup destination outside the data directory.');
   await mkdir(target, { mode: 0o700 });
   await mkdir(join(target, 'objects'), { mode: 0o700 });
   const live = new Database(join(source, 'vault.sqlite'), { readonly: true, fileMustExist: true });
