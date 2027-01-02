@@ -33,7 +33,7 @@ import { rememberTheme, savedTheme } from './theme';
 import { neighbours, PreviewCache } from './previews';
 import { useSharpImage } from './sharpen';
 import { sortImages } from './sorting';
-import { ThumbnailCache } from './thumbnails';
+import { createThumbnailCache, type ThumbnailCache } from './thumbnails';
 import { Brand, Dialog, ErrorNotice, Icon, message, useTask, type OpenVault } from './App';
 
 function useThumbnail(ref: ObjectRef, vault: VaultKey, cache: ThumbnailCache, enabled: boolean) {
@@ -47,11 +47,9 @@ function useThumbnail(ref: ObjectRef, vault: VaultKey, cache: ThumbnailCache, en
     setError('');
     void (async () => {
       try {
-        const cached = cache.get(ref.id);
-        const data = cached ?? (await fetchObject(ref.id, controller.signal));
+        const data = await cache.load(ref.id, controller.signal);
         const plain = await decryptObject(vault, ref, data);
         controller.signal.throwIfAborted();
-        if (!cached) cache.add(ref.id, data);
         objectURL = URL.createObjectURL(new Blob([plain], { type: 'image/webp' }));
         plain.fill(0);
         setURL(objectURL);
@@ -456,12 +454,20 @@ export function Gallery({
     return () => window.removeEventListener('keydown', handle);
   });
   const previews = usePreviews(images, selectedIndex, initial.vault);
-  const thumbnails = useMemo(() => new ThumbnailCache(), [initial.vault]);
+  const thumbnails = useMemo(createThumbnailCache, [initial.vault]);
   useEffect(() => () => thumbnails.clear(), [thumbnails]);
   useEffect(
     () => thumbnails.keep(new Set(catalog.images.map((image) => image.thumbnail.id))),
     [thumbnails, catalog.images],
   );
+  // An open photo gets the whole connection, so nothing loads ahead meanwhile.
+  const viewing = selectedIndex >= 0;
+  const thumbnailIds = useMemo(
+    () => (viewing ? [] : images.map((image) => image.thumbnail.id)),
+    [images, viewing],
+  );
+  const middle = Math.floor((shown.start + shown.end) / 2);
+  useEffect(() => thumbnails.follow(thumbnailIds, middle), [thumbnails, thumbnailIds, middle]);
   // The deletion dialog doubles as the one for uncategorized images, which is not
   // a category and so cannot collide with a real name.
   const deletingLoose = deletingCategory === 'uncategorized';
