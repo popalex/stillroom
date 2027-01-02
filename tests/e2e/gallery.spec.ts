@@ -626,7 +626,7 @@ test('browser upload, encrypted storage, second-device viewing, and recovery', a
     await page.evaluate(() => scrollTo(0, 0));
     for (const at of [0, 0.3, 0.6, 1, 0.1]) await steadyAt(at);
   }
-  // Thumbnails seen a moment ago come back without another download.
+  // Thumbnails seen a moment ago stay cached, encrypted, and need no new download.
   const allLoaded = () =>
     expect
       .poll(() =>
