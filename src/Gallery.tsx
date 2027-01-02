@@ -43,26 +43,22 @@ function useThumbnail(ref: ObjectRef, vault: VaultKey, cache: ThumbnailCache, en
     if (!enabled) return;
     const controller = new AbortController();
     let objectURL = '';
-    const show = (plain: Uint8Array<ArrayBuffer>) => {
-      objectURL = URL.createObjectURL(new Blob([plain], { type: 'image/webp' }));
-      setURL(objectURL);
-    };
     setURL('');
     setError('');
-    const load = async () => {
+    void (async () => {
       try {
-        const data = await fetchObject(ref.id, controller.signal);
+        const cached = cache.get(ref.id);
+        const data = cached ?? (await fetchObject(ref.id, controller.signal));
         const plain = await decryptObject(vault, ref, data);
         controller.signal.throwIfAborted();
-        show(plain);
-        cache.add(ref.id, plain);
+        if (!cached) cache.add(ref.id, data);
+        objectURL = URL.createObjectURL(new Blob([plain], { type: 'image/webp' }));
+        plain.fill(0);
+        setURL(objectURL);
       } catch (e) {
         if (!controller.signal.aborted) setError(message(e));
       }
-    };
-    const cached = cache.get(ref.id);
-    if (cached) show(cached);
-    else void load();
+    })();
     return () => {
       controller.abort();
       // Chrome loads an <img> src in a later task, even after the element is removed.

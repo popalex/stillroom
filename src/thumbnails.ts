@@ -1,9 +1,9 @@
-// Decrypted thumbnails that were on screen recently, so scrolling back does not
-// fetch and decrypt them again. They are plain bytes in the page's memory, which
-// can be overwritten when they are dropped. Gallery empties the cache on locking.
+// Encrypted thumbnails that were on screen recently, so scrolling back does not
+// download them again. Only ciphertext belongs here: a card decrypts its thumbnail
+// each time it comes near the screen and releases it when it leaves.
 export class ThumbnailCache {
   // A Map keeps insertion order, so the first entry is the least recently used.
-  private entries = new Map<string, Uint8Array<ArrayBuffer>>();
+  private entries = new Map<string, Uint8Array>();
   private bytes = 0;
   // 24 MiB holds several hundred thumbnails.
   constructor(private limit = 24 * 1024 * 1024) {}
@@ -17,9 +17,7 @@ export class ThumbnailCache {
     return data;
   }
 
-  // Takes ownership of `data`: it is overwritten when dropped, so callers must
-  // copy what they need first.
-  add(id: string, data: Uint8Array<ArrayBuffer>) {
+  add(id: string, data: Uint8Array) {
     this.drop(id);
     this.entries.set(id, data);
     this.bytes += data.length;
@@ -43,6 +41,5 @@ export class ThumbnailCache {
     if (!data) return;
     this.entries.delete(id);
     this.bytes -= data.length;
-    data.fill(0);
   }
 }
