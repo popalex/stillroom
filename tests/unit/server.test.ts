@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   mkdtempSync,
   rmSync,
@@ -680,6 +680,7 @@ describe('private API', () => {
     const blocked = join(dir, 'objects', ids[0]);
     rmSync(blocked);
     mkdirSync(blocked);
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
     const result = await app.inject({
       method: 'PUT',
       url: '/api/catalog',
@@ -705,14 +706,21 @@ describe('private API', () => {
       ).statusCode,
     ).toBe(400);
     await app.close();
-    rmdirSync(blocked);
-    app = await buildApp({
+    const config = {
       origin: 'https://test.example.ts.net',
       rpID: 'test.example.ts.net',
       dataDir: dir,
       production: true,
       host: '127.0.0.1',
-    });
+    };
+    await (await buildApp(config)).close();
+    // Once from the request, and once from the failed retry after a restart.
+    const logged = errors.mock.calls.map(([line]) => line as string);
+    errors.mockRestore();
+    expect(logged).toHaveLength(2);
+    for (const line of logged) expect(line).toContain(`Could not delete stored file ${ids[0]}: E`);
+    rmdirSync(blocked);
+    app = await buildApp(config);
     expect((await app.inject({ url: '/api/deletions', headers: headers() })).json()).toEqual({
       pending: 0,
     });

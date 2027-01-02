@@ -36,7 +36,7 @@ import {
 } from '../shared/protocol.js';
 import { openStore } from './store.js';
 import { drainDeletions, sweepOrphans } from './deletions.js';
-import { withMaintenanceLock } from './maintenance.js';
+import { MaintenanceBusyError, withMaintenanceLock } from './maintenance.js';
 import type { Config } from './config.js';
 
 type Credential = {
@@ -95,18 +95,37 @@ export async function buildApp(config: Config) {
   const app = Fastify({ logger: false, bodyLimit: 3_000_000, requestTimeout: 120_000 });
   const db = openStore(config.dataDir);
   let cleanup: Promise<unknown> | undefined;
+  // Cleanup retries every 30 seconds, so each distinct failure is logged once.
+  const logged = new Set<string>();
+  const logOnce = (line: string) => {
+    if (logged.has(line)) return;
+    logged.add(line);
+    console.error(line);
+  };
+  const fileFailure = (id: string, error: unknown) =>
+    logOnce(
+      `Could not delete stored file ${id}: ${(error as NodeJS.ErrnoException).code ?? 'unknown error'}`,
+    );
+  const cleanupFailure = (error: unknown) => {
+    if (!(error instanceof MaintenanceBusyError))
+      logOnce(`File cleanup failed: ${(error as Error).message}`);
+  };
   const retryDeletions = () => {
     if (cleanup || !db.prepare('SELECT 1 FROM pending_deletions LIMIT 1').get()) return;
-    cleanup = withMaintenanceLock(config.dataDir, () => drainDeletions(db, config.dataDir))
-      .catch(() => {})
+    cleanup = withMaintenanceLock(config.dataDir, () =>
+      drainDeletions(db, config.dataDir, fileFailure),
+    )
+      .catch(cleanupFailure)
       .finally(() => {
         cleanup = undefined;
       });
   };
   const sweep = () => {
     if (cleanup) return;
-    cleanup = withMaintenanceLock(config.dataDir, () => sweepOrphans(db, config.dataDir))
-      .catch(() => {})
+    cleanup = withMaintenanceLock(config.dataDir, () =>
+      sweepOrphans(db, config.dataDir, undefined, fileFailure),
+    )
+      .catch(cleanupFailure)
       .finally(() => {
         cleanup = undefined;
       });
@@ -577,7 +596,7 @@ export async function buildApp(config: Config) {
     if (input.deleteObjects)
       return withMaintenanceLock(config.dataDir, async () => {
         commit();
-        const pending = await drainDeletions(db, config.dataDir);
+        const pending = await drainDeletions(db, config.dataDir, fileFailure);
         return { revision: input.revision + 1, pending };
       });
     commit();
