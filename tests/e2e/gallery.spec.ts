@@ -776,9 +776,25 @@ test('browser upload, encrypted storage, second-device viewing, and recovery', a
   );
   await page.mouse.wheel(0, 200);
   await scrolled;
+  // Scrolling loads nothing here, so the app tells the server it is still in use.
+  const contact = page.waitForResponse('**/api/status');
   await page.clock.fastForward('02:00');
+  expect((await (await contact).json()).user).not.toBeNull();
   await expect(manage).toBeVisible();
   await page.clock.fastForward('05:10');
+  await expect(page.getByRole('heading', { name: 'Open your collection' })).toBeVisible();
+  // A gallery in use locks when its session has ended on the server.
+  await page.getByRole('button', { name: 'Sign in with passkey' }).click();
+  await page
+    .getByLabel('Vault passphrase', { exact: true })
+    .fill('a new passphrase for recovery testing');
+  await page.getByRole('button', { name: 'Unlock collection', exact: true }).click();
+  await expect(manage).toBeVisible();
+  await page.route('**/api/status', (route) =>
+    route.fulfill({ json: { registered: true, user: null, vaultExists: false } }),
+  );
+  await page.keyboard.press('Shift');
+  await page.clock.fastForward('01:10');
   await expect(page.getByRole('heading', { name: 'Open your collection' })).toBeVisible();
   expect(external).toEqual([]);
   expect(browserErrors).toEqual([]);

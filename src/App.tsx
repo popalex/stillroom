@@ -264,18 +264,38 @@ export function App() {
   }, []);
   useEffect(() => {
     if (!status?.user) return;
-    let lastAction = Date.now();
+    let lastAction = Date.now(),
+      lastContact = lastAction,
+      contacting = false;
+    const controller = new AbortController();
     const activity = () => {
       lastAction = Date.now();
     };
     const check = () => {
-      if (document.visibilityState === 'hidden' || Date.now() - lastAction > 5 * 60_000) lock();
+      if (document.visibilityState === 'hidden' || Date.now() - lastAction > 5 * 60_000)
+        return lock();
+      // The server ends a session after five minutes without a request, and zooming or
+      // scrolling through loaded photos sends none. Tell it about activity it missed.
+      if (contacting || lastAction <= lastContact || Date.now() - lastContact < 60_000) return;
+      const started = Date.now();
+      contacting = true;
+      void api<Status>('/status', 'GET', undefined, controller.signal)
+        .then((current) => {
+          lastContact = started;
+          // The session has ended, for example because this device was revoked.
+          if (!current.user && !controller.signal.aborted) lock();
+        })
+        .catch(() => {})
+        .finally(() => {
+          contacting = false;
+        });
     };
     const events = ['pointerdown', 'keydown', 'touchstart', 'wheel'];
     for (const name of events) window.addEventListener(name, activity, { passive: true });
     document.addEventListener('visibilitychange', check);
     const timer = setInterval(check, 10_000);
     return () => {
+      controller.abort();
       clearInterval(timer);
       document.removeEventListener('visibilitychange', check);
       for (const name of events) window.removeEventListener(name, activity);
