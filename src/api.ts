@@ -45,7 +45,12 @@ export async function uploadObject(
       body: new Uint8Array(data),
     });
     if (response.ok) return;
-    const error = new ApiError(response.status, (await response.json()).error || 'Upload failed.');
+    // A proxy in front of the server can answer with a page instead of JSON.
+    const body = await response.json().catch(() => ({}));
+    const error = new ApiError(
+      response.status,
+      body?.error || `Upload failed. The server answered with status ${response.status}.`,
+    );
     // The server caps simultaneous uploads. Another tab, or a slow lane, can put
     // us over it; waiting is the whole remedy.
     if (error.status !== 429 || attempt >= RETRY_AFTER.length) throw error;
