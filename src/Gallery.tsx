@@ -1732,8 +1732,20 @@ function Devices({ user, onClose }: { user: NonNullable<Status['user']>; onClose
   const [devices, setDevices] = useState<Device[]>([]),
     [ip, setIP] = useState(''),
     [role, setRole] = useState('viewer'),
-    [invite, setInvite] = useState('');
+    [invite, setInvite] = useState(''),
+    [promoting, setPromoting] = useState<string | null>(null),
+    [changed, setChanged] = useState('');
   const task = useTask();
+  const changeRole = (device: Device, next: 'admin' | 'viewer') =>
+    void task.run(async (signal) => {
+      setChanged('');
+      await api(`/devices/${encodeURIComponent(device.id)}/role`, 'PUT', { role: next }, signal);
+      setPromoting(null);
+      setDevices((all) => all.map((d) => (d.id === device.id ? { ...d, role: next } : d)));
+      setChanged(
+        `${device.label} ${next === 'admin' ? 'is now an admin' : 'can now only view'}. It needs to sign in again.`,
+      );
+    });
   useEffect(() => {
     void task.run(async (signal) =>
       setDevices(await api<Device[]>('/devices', 'GET', undefined, signal)),
@@ -1758,27 +1770,62 @@ function Devices({ user, onClose }: { user: NonNullable<Status['user']>; onClose
               </span>
             </div>
             {device.id !== user.id && (
-              <button
-                className="danger"
-                disabled={task.busy}
-                onClick={() =>
-                  void task.run(async (signal) => {
-                    await api(
-                      `/devices/${encodeURIComponent(device.id)}`,
-                      'DELETE',
-                      undefined,
-                      signal,
-                    );
-                    setDevices(devices.filter((d) => d.id !== device.id));
-                  })
-                }
-              >
-                Revoke
-              </button>
+              <div className="device-list-actions">
+                <button
+                  aria-label={`${device.role === 'admin' ? 'Make viewer' : 'Make admin'}: ${device.label}`}
+                  aria-expanded={device.role === 'admin' ? undefined : promoting === device.id}
+                  disabled={task.busy}
+                  onClick={() =>
+                    device.role === 'admin'
+                      ? changeRole(device, 'viewer')
+                      : setPromoting(promoting === device.id ? null : device.id)
+                  }
+                >
+                  {device.role === 'admin' ? 'Make viewer' : 'Make admin'}
+                </button>
+                <button
+                  className="danger"
+                  aria-label={`Revoke: ${device.label}`}
+                  disabled={task.busy}
+                  onClick={() =>
+                    void task.run(async (signal) => {
+                      await api(
+                        `/devices/${encodeURIComponent(device.id)}`,
+                        'DELETE',
+                        undefined,
+                        signal,
+                      );
+                      setDevices(devices.filter((d) => d.id !== device.id));
+                    })
+                  }
+                >
+                  Revoke
+                </button>
+              </div>
+            )}
+            {promoting === device.id && (
+              <div className="device-list-confirm">
+                <p>
+                  An admin can upload and delete images, and add or revoke devices, including the
+                  one you are using now.
+                </p>
+                <button
+                  className="primary"
+                  disabled={task.busy}
+                  onClick={() => changeRole(device, 'admin')}
+                >
+                  Confirm admin access
+                </button>
+              </div>
             )}
           </li>
         ))}
       </ul>
+      {changed && (
+        <p role="status" className="muted small">
+          {changed}
+        </p>
+      )}
       <form
         onSubmit={(e) => {
           e.preventDefault();

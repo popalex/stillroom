@@ -165,6 +165,32 @@ test('browser upload, encrypted storage, second-device viewing, and recovery', a
   await viewer.getByRole('button', { name: 'Lock collection', exact: true }).click();
   await expect(viewer.getByRole('heading', { name: 'Open your collection' })).toBeVisible();
   await expect(viewer.locator('.image-card')).toHaveCount(0);
+
+  // The phone's access changes without enrolling it again.
+  const openOnPhone = async () => {
+    await viewer.reload();
+    await viewer.getByRole('button', { name: 'Sign in with passkey' }).click();
+    await viewer.getByLabel('Vault passphrase', { exact: true }).fill(passphrase);
+    await viewer.getByRole('button', { name: 'Unlock collection' }).click();
+    await expect(viewer.getByRole('button', { name: 'View private-garden.png' })).toBeVisible();
+  };
+  const upload = viewer.getByRole('button', { name: 'Upload images', exact: true });
+  await page.getByRole('button', { name: 'Manage devices' }).click();
+  await page.getByRole('button', { name: 'Make admin: My phone' }).click();
+  await page.screenshot({ path: 'test-results/devices-desktop.png', animations: 'disabled' });
+  const desktop = page.viewportSize()!;
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.screenshot({ path: 'test-results/devices-mobile.png', animations: 'disabled' });
+  await page.setViewportSize(desktop);
+  await page.getByRole('button', { name: 'Confirm admin access' }).click();
+  await expect(page.getByText('My phone is now an admin.')).toBeVisible();
+  await openOnPhone();
+  await expect(upload).toBeVisible();
+  await page.getByRole('button', { name: 'Make viewer: My phone' }).click();
+  await expect(page.getByText('My phone can now only view.')).toBeVisible();
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await openOnPhone();
+  await expect(upload).toHaveCount(0);
   await phone.close();
 
   await page.getByRole('button', { name: 'Lock collection', exact: true }).click();

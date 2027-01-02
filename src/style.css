@@ -1054,11 +1054,22 @@ dialog::backdrop {
 }
 .device-list li {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px 16px;
   padding: 12px 0;
   border-bottom: 1px solid var(--line);
+}
+.device-list-actions {
+  display: flex;
+  gap: 8px;
+}
+.device-list-confirm {
+  flex-basis: 100%;
+}
+.device-list-confirm p {
+  margin: 0 0 8px;
 }
 .device-list strong {
   font-weight: 600;
