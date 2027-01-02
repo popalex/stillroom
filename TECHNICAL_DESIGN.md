@@ -7,14 +7,14 @@ This design implements [PLAN.md](PLAN.md). Upload and viewing both happen throug
 | Website | React, TypeScript, Vite | Upload, categories, gallery, and device management |
 | Browser cryptography | Web Crypto AES-256-GCM; libsodium-wrappers-sumo for Argon2id | Encrypt before upload; decrypt after download |
 | Authentication | SimpleWebAuthn browser and server packages | Passkey enrollment and login |
-| API | Node.js 24 LTS and Fastify 5 | Authentication, permissions, encrypted object transfer, and catalog versioning |
+| API | Node.js 26 LTS and Fastify 5 | Authentication, permissions, encrypted object transfer, and catalog versioning |
 | Database | SQLite with better-sqlite3 and SQL migrations | Credentials, sessions, device permissions, object inventory, encrypted catalog, and key envelopes |
 | Image storage | Files on an encrypted Linux volume | Encrypted originals, thumbnails, and viewing previews |
 | HTTPS | Tailscale Serve | Serve the built website and proxy the API on the same origin |
 | Private network | The owner's existing Tailscale network | Allow approved devices to reach the website |
 | Deployment | Docker Compose for the API and Tailscale Serve | Repeatable application builds and persistent storage mounts |
 
-Node.js 24 is an LTS release. SimpleWebAuthn currently documents Node LTS 22 and above. Use the current patched Node 24 release and compatible package versions, locked at implementation time and updated through tested rebuilds. See [Node.js releases](https://nodejs.org/en/about/previous-releases), [SimpleWebAuthn](https://simplewebauthn.dev/docs/packages/server), and [Fastify support policy](https://fastify.dev/docs/latest/Reference/LTS/). Vite builds the static frontend; its development server is not part of production. See [Vite](https://vite.dev/guide/).
+Node.js 26 is an LTS release. SimpleWebAuthn currently documents Node LTS 22 and above. Use the current patched Node 26 release and compatible package versions, locked at implementation time and updated through tested rebuilds. See [Node.js releases](https://nodejs.org/en/about/previous-releases), [SimpleWebAuthn](https://simplewebauthn.dev/docs/packages/server), and [Fastify support policy](https://fastify.dev/docs/latest/Reference/LTS/). Vite builds the static frontend; its development server is not part of production. See [Vite](https://vite.dev/guide/).
 
 1. Deploy one server with one website origin.
 

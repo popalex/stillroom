@@ -1,14 +1,14 @@
-FROM node:24-bookworm-slim AS build
-RUN corepack enable && corepack prepare pnpm@11.5.2 --activate
+FROM node:26-bookworm-slim AS build
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+# Node 26 no longer ships corepack, so install the pnpm that packageManager names.
+RUN npm install -g "pnpm@$(node -p "require('./package.json').packageManager.split('@')[1]")"
 RUN pnpm install --frozen-lockfile \
     && node --input-type=module -e 'import Database from "better-sqlite3"; const db = new Database(":memory:"); db.exec("SELECT 1"); db.close();'
 COPY . .
 RUN pnpm build && pnpm prune --prod
 
-FROM node:24-bookworm-slim
-RUN corepack enable && corepack prepare pnpm@11.5.2 --activate
+FROM node:26-bookworm-slim
 WORKDIR /app
 COPY --from=build --chown=node:node /app/package.json /app/pnpm-lock.yaml /app/pnpm-workspace.yaml ./
 COPY --from=build --chown=node:node /app/node_modules ./node_modules
